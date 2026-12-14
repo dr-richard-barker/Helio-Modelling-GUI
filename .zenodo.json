@@ -1,0 +1,35 @@
+{
+  "title": "Helios Lunar — 3D Plant Biophysics & Lunar Habitat Modeling (Helio-Modelling-GUI)",
+  "description": "Interactive 3D plant biophysical modeling workbench based on the Helios framework for lunar agriculture, spaceflight growth chambers, and closed-loop Bioregenerative Life Support System (BLSS) habitat simulations. Runs natively in the browser via GitHub Pages and exports PyHelios Python scripts, Helios XML scenes, leaf-level CSV datasets, and CoSE BLSS bridge JSON payloads.",
+  "upload_type": "software",
+  "license": "MIT",
+  "version": "1.0.0",
+  "creators": [
+    {
+      "name": "Barker, Richard"
+    }
+  ],
+  "keywords": [
+    "Helios",
+    "plant biophysics",
+    "lunar agriculture",
+    "astrobotany",
+    "space biology",
+    "bioregenerative life support system",
+    "BLSS",
+    "Three.js",
+    "React"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/dr-richard-barker/Helio-Modelling-GUI",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://dr-richard-barker.github.io/Helio-Modelling-GUI/",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}
