@@ -1,0 +1,6 @@
+{
+  "name": "Helios Lunar",
+  "description": "Interactive 3D plant biophysical modeling workbench based on the Helios framework for lunar agriculture, spaceflight growth chambers, and closed-loop habitat life support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
