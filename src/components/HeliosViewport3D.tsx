@@ -15,7 +15,7 @@ import {
 import { CROP_SPECIES, SUBSTRATES } from '../engine/presets';
 import { getColormapCssGradient, sampleColormap } from '../engine/exporters';
 import { getDiurnalLightFactor } from '../engine/heliosCore';
-import type { LeafPrimitive, OverlayMode, SimulationResult } from '../engine/types';
+import type { CropSpeciesId, LeafPrimitive, OverlayMode, SimulationResult } from '../engine/types';
 
 interface HeliosViewport3DProps {
   result: SimulationResult;
@@ -72,28 +72,54 @@ function detectSoftwareGl(): boolean {
   }
 }
 
-// Create curved botanical leaf blade BufferGeometry (length along +Z from 0..1, width along X -0.5..0.5)
-function createBotanicalLeafGeometry(): THREE.BufferGeometry {
-  const segL = 5;
-  const segW = 2;
+// Create species-specific curved botanical leaf blade BufferGeometry (length along +Z from 0..1, width along X -0.5..0.5)
+function createSpeciesLeafGeometry(species: CropSpeciesId): THREE.BufferGeometry {
+  const segL = species === 'arabidopsis' || species === 'dwarf_wheat' ? 7 : 6;
+  const segW = species === 'red_lettuce' ? 4 : 2;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
   for (let i = 0; i <= segL; i++) {
     const v = i / segL; // 0 = base petiole attachment, 1 = leaf tip
-    // Natural botanical silhouette width profile
-    const halfWidth = 0.5 * Math.sin(Math.pow(v, 0.72) * Math.PI);
-    // Gentle arch downward near tip
-    const archY = Math.sin(v * Math.PI * 0.85) * 0.14 - v * v * 0.16;
+    let halfWidth = 0.5 * Math.sin(Math.pow(v, 0.72) * Math.PI);
+    let archY = Math.sin(v * Math.PI * 0.85) * 0.14 - v * v * 0.16;
+
+    if (species === 'arabidopsis') {
+      // Slender petiole (v < 0.36) transitioning smoothly into a spatulate/obovate rosette blade
+      if (v < 0.32) {
+        halfWidth = 0.048 + 0.025 * (v / 0.32);
+      } else {
+        const b = (v - 0.32) / 0.68; // 0..1 along blade
+        halfWidth = 0.073 + 0.427 * Math.sin(Math.pow(b, 0.75) * Math.PI);
+      }
+      archY = Math.sin(v * Math.PI * 0.75) * 0.07 - v * v * 0.11;
+    } else if (species === 'dwarf_wheat') {
+      // Narrow parallel-sided grass blade tapering cleanly to a point with graceful droop
+      halfWidth = 0.45 * (1 - Math.pow(v, 1.85)) * (v < 0.08 ? 0.65 + (v / 0.08) * 0.35 : 1);
+      archY = Math.sin(v * Math.PI * 0.7) * 0.18 - Math.pow(v, 2.3) * 0.34;
+    } else if (species === 'red_lettuce') {
+      // Broad cupped obovate lettuce leaf with gentle margin undulation
+      halfWidth = 0.5 * Math.sin(Math.pow(v, 0.85) * Math.PI);
+      archY = Math.sin(v * Math.PI * 0.9) * 0.16 - v * v * 0.12;
+    } else {
+      // Ovate-acuminate leaflet (Dwarf Tomato / Soybean)
+      halfWidth = 0.5 * Math.sin(Math.pow(v, 0.58) * Math.PI);
+      archY = Math.sin(v * Math.PI * 0.85) * 0.12 - v * v * 0.15;
+    }
 
     for (let j = 0; j <= segW; j++) {
-      const u = j / segW; // 0, 0.5, 1
+      const u = j / segW;
       const xNorm = (u - 0.5) * 2; // -1..1
       const x = xNorm * halfWidth;
-      // Subtle V-crease along midrib
-      const crease = Math.abs(xNorm) * 0.045 * Math.sin(v * Math.PI);
-      const y = archY + crease;
+      // Cupping / midrib crease
+      const cupFactor = species === 'red_lettuce' ? 0.085 : 0.042;
+      const ruffle =
+        species === 'red_lettuce' && Math.abs(xNorm) > 0.65
+          ? Math.sin(v * Math.PI * 4) * 0.028 * Math.abs(xNorm)
+          : 0;
+      const crease = Math.abs(xNorm) * cupFactor * Math.sin(v * Math.PI);
+      const y = archY + crease + ruffle;
       const z = v;
 
       positions.push(x, y, z);
@@ -563,7 +589,8 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
     // =========================================================================
     // CANOPY INSTANCED MESHES (3D Leaves + Grounded Stems + Ray Lines + Selection Ring)
     // =========================================================================
-    const leafGeo = createBotanicalLeafGeometry();
+    let leafGeo = createSpeciesLeafGeometry('red_lettuce');
+    let lastSpeciesId: CropSpeciesId | '' = 'red_lettuce';
     const leafMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.52,
@@ -753,6 +780,14 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
 
       enclosureGroup.visible = enclosureVisible;
 
+      if (params.species !== lastSpeciesId) {
+        const nextGeo = createSpeciesLeafGeometry(params.species);
+        leafInstanced.geometry = nextGeo;
+        leafGeo.dispose();
+        leafGeo = nextGeo;
+        lastSpeciesId = params.species;
+      }
+
       // Update Leaf InstancedMesh transforms & biophysical colors
       const count = Math.min(MAX_LEAVES, leaves.length);
       leafInstanced.count = count;
@@ -804,14 +839,18 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       leafInstanced.instanceMatrix.needsUpdate = true;
       if (leafInstanced.instanceColor) leafInstanced.instanceColor.needsUpdate = true;
 
-      // Grounded stems anchored at substrate surface (y = 0.02)
+      // Grounded stems anchored at substrate surface (y = 0.02), clamped below luminaire
+      const isRosette = params.species === 'arabidopsis' || params.species === 'red_lettuce';
+      const maxStemTop = lampY - 0.045;
       let stemIdx = 0;
       plantBaseMap.forEach((p) => {
         if (stemIdx >= 64) return;
-        const h = Math.max(0.03, p.maxY * 0.78);
+        const rawH = isRosette ? 0.008 : Math.max(0.03, p.maxY * 0.78);
+        const h = Math.max(0.006, Math.min(rawH, maxStemTop - 0.02));
+        const rScale = isRosette ? 0.55 : 1;
         _dummy.position.set(p.x, 0.02 + h / 2, p.z);
         _dummy.rotation.set(0, 0, 0);
-        _dummy.scale.set(1, h, 1);
+        _dummy.scale.set(rScale, h, rScale);
         _dummy.updateMatrix();
         stemInstanced.setMatrixAt(stemIdx++, _dummy.matrix);
       });

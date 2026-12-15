@@ -296,7 +296,7 @@ export const ParameterRack: React.FC<ParameterRackProps> = ({
               <SliderControl
                 label="Luminaire Height"
                 value={params.lampHeightCm}
-                min={28}
+                min={32}
                 max={86}
                 step={2}
                 unit="cm"

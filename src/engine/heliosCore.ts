@@ -265,9 +265,13 @@ export function generateCanopyGeometry(params: SimulationParams): LeafPrimitive[
   const trayDepth = 1.0; // Z (m)
   const trayArea = trayWidth * trayDepth;
 
+  // Physical ceiling below the overhead luminaire LED bars (lampY - 0.033m LED bottom - 0.009m clearance - 0.02m bed top)
+  const lampY = Math.max(0.32, Math.min(0.86, params.lampHeightCm / 100));
+  const ceilingLeafY = Math.max(0.08, lampY - 0.062);
+
   // Scale canopy maturity by growthDay (7 to 60 DAE)
   const maturity = Math.min(1.0, Math.max(0.28, (params.growthDay - 3) / 36));
-  const maxHeightM = (sp.maxHeightCm / 100) * (0.4 + 0.65 * maturity);
+  const maxHeightM = Math.min(ceilingLeafY - 0.02, (sp.maxHeightCm / 100) * (0.4 + 0.65 * maturity));
 
   // Number of virtual plants fitted into the representative 1.6m x 1.0m bay section
   const rawPlants = Math.round(params.plantDensity * trayArea * 0.45);
@@ -318,17 +322,28 @@ export function generateCanopyGeometry(params: SimulationParams): LeafPrimitive[
           pitch = 0.72 + (1 - frac) * 0.45 + (rand() - 0.5) * 0.2;
           len *= 0.85 + frac * 0.45;
           wid *= 0.9 + rand() * 0.2;
-        } else if (params.species === 'red_lettuce' || params.species === 'arabidopsis') {
+        } else if (params.species === 'red_lettuce') {
           // Spiral rosette: inner young leaves upright, outer mature leaves spread wider
-          const maxR = params.species === 'red_lettuce' ? 0.125 : 0.075;
-          const radius = (0.015 + (1 - frac * 0.72) * maxR * maturity) * (0.85 + rand() * 0.25);
+          const radius = (0.015 + (1 - frac * 0.72) * 0.125 * maturity) * (0.85 + rand() * 0.25);
           x = baseX + Math.cos(az) * radius;
           z = baseZ + Math.sin(az) * radius;
-          y = 0.03 + frac * plantHeight * 0.82 + (1 - frac) * 0.015;
+          y = 0.018 + frac * plantHeight * 0.76 + (1 - frac) * 0.012;
           pitch = 0.18 + frac * 0.62 + (rand() - 0.5) * 0.12;
           const sizeCurve = 0.55 + Math.sin((1 - frac * 0.65) * Math.PI * 0.85) * 0.65;
           len *= sizeCurve;
           wid *= sizeCurve;
+        } else if (params.species === 'arabidopsis') {
+          // True basal rosette: all petioles radiate from a tight central crown near the substrate
+          const crownR = (0.003 + (1 - frac) * 0.008) * (0.8 + rand() * 0.4);
+          x = baseX + Math.cos(az) * crownR;
+          z = baseZ + Math.sin(az) * crownR;
+          y = 0.006 + frac * 0.026 * maturity;
+          // Outer mature leaves lie nearly flat; inner young leaves angle upward
+          pitch = 0.07 + Math.pow(frac, 1.55) * 0.72 + (rand() - 0.5) * 0.08;
+          // Juvenile cotyledons (low frac) & newest inner leaves (high frac) are smaller
+          const rosetteCurve = 0.45 + Math.sin(Math.pow(1 - frac * 0.82, 0.75) * Math.PI) * 0.72;
+          len *= rosetteCurve * 1.2;
+          wid *= rosetteCurve;
         } else {
           // Bushy branching canopy (Dwarf Tomato / Soybean)
           const tierRadius = (0.025 + Math.sin(frac * Math.PI * 0.85) * 0.11 * maturity) * (0.85 + rand() * 0.3);
@@ -338,6 +353,16 @@ export function generateCanopyGeometry(params: SimulationParams): LeafPrimitive[
           pitch = 0.12 + (1 - frac) * 0.38 + (rand() - 0.5) * 0.22;
           len *= 0.75 + (1 - Math.abs(frac - 0.55)) * 0.45;
           wid *= 0.75 + (1 - Math.abs(frac - 0.55)) * 0.45;
+        }
+
+        // Enforce hard physical clearance below the overhead light rack (prevent clipping through luminaire)
+        y = Math.min(y, ceilingLeafY - 0.015);
+        const bladeSpan = len * 1.15;
+        const tipRise = Math.sin(Math.max(0, pitch)) * bladeSpan + 0.012;
+        if (y + tipRise > ceilingLeafY) {
+          const availableRise = Math.max(0.0, ceilingLeafY - y - 0.012);
+          const maxPitch = Math.asin(Math.min(1, availableRise / Math.max(0.02, bladeSpan)));
+          pitch = Math.min(pitch, maxPitch);
         }
 
         // Clamp within bay bounds
