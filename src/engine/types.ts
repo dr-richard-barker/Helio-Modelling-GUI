@@ -27,7 +27,7 @@ export type OverlayMode =
   | 'stomatal'
   | 'boundary_layer';
 
-export type WorkspaceTab = 'viewport' | 'plots' | 'habitat' | 'export';
+export type WorkspaceTab = 'viewport' | 'plots' | 'cfd' | 'habitat' | 'export';
 
 export interface CropSpeciesSpec {
   id: CropSpeciesId;
@@ -49,6 +49,10 @@ export interface CropSpeciesSpec {
   kcalPerGramDry: number;
   baseAlbedoHex: string;
   stressedAlbedoHex: string;
+  isFibrousRoot?: boolean;
+  maxRootDepthCm?: number;
+  rootElongationCmDay?: number;
+  lateralBranchDensity?: number;
 }
 
 export interface SubstrateSpec {
@@ -60,6 +64,8 @@ export interface SubstrateSpec {
   surfaceAlbedo: number; // PAR reflectance of bed surface
   bedColorHex: string;
   sourceNote: string;
+  mechanicalImpedance?: number; // 0 = hydroponic, 0.25..0.75 = regolith compaction
+  hydraulicConductivity?: number; // relative 0..1
 }
 
 export interface SimulationParams {
@@ -90,6 +96,7 @@ export interface SimulationParams {
   co2Ppm: number; // ppm (400 - 2500)
   substrate: SubstrateId;
   waterAvailability: number; // 0.35 - 1.0
+  coupleRootUptake?: boolean; // OpenSimRoot root-to-shoot water coupling
 
   // CoSE Habitat BLSS Coupling
   growAreaM2: number; // m2 (1 - 200)
@@ -205,10 +212,38 @@ export interface CanopySummary {
   lightInterceptedPct: number;
 }
 
+export interface RootSegment {
+  id: number;
+  plantIndex: number;
+  order: 0 | 1 | 2; // 0 = taproot/seminal, 1 = 1st-order lateral, 2 = 2nd-order fine root
+  x0: number;
+  y0: number; // depth <= 0 (meters below substrate surface)
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  radiusM: number;
+  lengthM: number;
+  waterUptakeRate: number; // relative 0..1
+}
+
+export interface RootSystemSummary {
+  segmentCount: number;
+  totalRootLengthM: number;
+  rootSurfaceAreaCm2: number;
+  maxRootDepthCm: number;
+  rootShootRatio: number;
+  waterUptakeLDayM2: number;
+  gravitropismIndex: number; // 0..1 (1 = strong downward gravitropism)
+  effectiveWaterFactor: number; // 0.35..1.0 coupled water supply factor
+}
+
 export interface SimulationResult {
   timestamp: string;
   params: SimulationParams;
   leaves: LeafPrimitive[];
+  roots: RootSegment[];
+  rootSummary: RootSystemSummary;
   summary: CanopySummary;
   diurnal: DiurnalPoint[];
   verticalProfile: VerticalProfileBin[];

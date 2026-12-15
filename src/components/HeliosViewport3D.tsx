@@ -26,7 +26,7 @@ interface HeliosViewport3DProps {
   isDark: boolean;
 }
 
-type CameraPresetId = 'bay' | 'top' | 'side' | 'leaf';
+type CameraPresetId = 'bay' | 'top' | 'side' | 'leaf' | 'roots';
 
 const CAMERA_PRESETS: Record<
   CameraPresetId,
@@ -36,6 +36,7 @@ const CAMERA_PRESETS: Record<
   top: { label: 'Top Canopy', pos: [0.01, 2.05, 0.14], target: [0, 0.18, 0] },
   side: { label: 'Side Profile', pos: [0.02, 0.42, 1.88], target: [0, 0.28, 0] },
   leaf: { label: 'Canopy Close', pos: [0.58, 0.56, 0.58], target: [0.06, 0.24, 0.04] },
+  roots: { label: 'Root Zone', pos: [1.38, -0.06, 1.44], target: [0, -0.14, 0] },
 };
 
 const OVERLAY_OPTIONS: Array<{ id: OverlayMode; label: string }> = [
@@ -56,6 +57,13 @@ const _targetCamPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _ndc = new THREE.Vector2();
+const _upVec = new THREE.Vector3(0, 1, 0);
+const _rootDir = new THREE.Vector3();
+const _rootStart = new THREE.Vector3();
+const _rootEnd = new THREE.Vector3();
+const _rootColor0 = new THREE.Color('#f5e6c8');
+const _rootColor1 = new THREE.Color('#e2b857');
+const _rootColor2 = new THREE.Color('#7dd3fc');
 
 function detectSoftwareGl(): boolean {
   try {
@@ -255,6 +263,8 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
   const [selectedLeaf, setSelectedLeaf] = useState<LeafPrimitive | null>(null);
   const [showRays, setShowRays] = useState(true);
   const [showEnclosure, setShowEnclosure] = useState(true);
+  const [clearRootBox, setClearRootBox] = useState(false);
+  const [showSoilVolume, setShowSoilVolume] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [activeCamera, setActiveCamera] = useState<CameraPresetId>('bay');
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -271,7 +281,9 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       mode: OverlayMode,
       rays: boolean,
       enclosure: boolean,
-      dark: boolean
+      dark: boolean,
+      clearBox: boolean,
+      showSoil: boolean
     ) => void;
     flyToPreset: (preset: CameraPresetId) => void;
     highlightLeaf: (leaf: LeafPrimitive | null) => void;
@@ -390,7 +402,7 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       })
     );
     contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = -0.195;
+    contactShadow.position.y = -0.44;
     scene.add(contactShadow);
 
     // =========================================================================
@@ -416,29 +428,54 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       roughness: 0.3,
     });
 
-    // 1. Structural Base Plinth & Reservoir Basin (grounded at y = -0.20 to 0.0)
-    const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.14, 1.18), darkChassisMat);
-    plinthBase.position.set(0, -0.13, 0);
+    // 1. Structural Base Plinth & Extended Root-Zone Growth Box (y = -0.42 to 0.02)
+    const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.08, 1.18), darkChassisMat);
+    plinthBase.position.set(0, -0.38, 0);
     plinthBase.castShadow = true;
     plinthBase.receiveShadow = true;
     chamberGroup.add(plinthBase);
 
-    const trayRim = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.07, 1.12), frameMetalMat);
-    trayRim.position.set(0, -0.025, 0);
+    const trayRim = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.04, 1.12), frameMetalMat);
+    trayRim.position.set(0, -0.005, 0);
     trayRim.castShadow = true;
     trayRim.receiveShadow = true;
     chamberGroup.add(trayRim);
 
-    // 2. Substrate / Root Bed surface (at y = 0.015)
+    // Extended root-box lower frame rails & toggleable opaque/clear walls (y = -0.34 to 0.0)
+    const rootBoxWallMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e293b,
+      metalness: 0.35,
+      roughness: 0.45,
+      transparent: false,
+      opacity: 1.0,
+      side: THREE.DoubleSide,
+    });
+    const rootBoxWallsGroup = new THREE.Group();
+    const boxWallFront = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.34, 0.014), rootBoxWallMat);
+    boxWallFront.position.set(0, -0.17, 0.525);
+    const boxWallBack = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.34, 0.014), rootBoxWallMat);
+    boxWallBack.position.set(0, -0.17, -0.525);
+    const boxWallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.34, 1.04), rootBoxWallMat);
+    boxWallLeft.position.set(-0.825, -0.17, 0);
+    const boxWallRight = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.34, 1.04), rootBoxWallMat);
+    boxWallRight.position.set(0.825, -0.17, 0);
+    rootBoxWallsGroup.add(boxWallFront, boxWallBack, boxWallLeft, boxWallRight);
+    chamberGroup.add(rootBoxWallsGroup);
+
+    // 2. Substrate / Soil-Regolith Volume (top surface + 30cm root-zone bed, toggleable off to reveal roots)
     const substrateMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.9,
       metalness: 0.05,
     });
-    const substrateMesh = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.03, 1.02), substrateMat);
-    substrateMesh.position.set(0, 0.005, 0);
+    const substrateMesh = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.02, 1.00), substrateMat);
+    substrateMesh.position.set(0, 0.008, 0);
     substrateMesh.receiveShadow = true;
     chamberGroup.add(substrateMesh);
+
+    const soilVolumeMesh = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.30, 0.98), substrateMat);
+    soilVolumeMesh.position.set(0, -0.155, 0);
+    chamberGroup.add(soilVolumeMesh);
 
     // 3. Four Vertical Corner Struts + Machined Brackets
     const strutGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.04, 12);
@@ -618,6 +655,19 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
     stemInstanced.count = 0;
     chamberGroup.add(stemInstanced);
 
+    // OpenSimRoot 3D Root System InstancedMesh
+    const MAX_ROOTS = 3000;
+    const rootGeo = new THREE.CylinderGeometry(0.72, 1.0, 1, 5);
+    const rootMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    const rootInstanced = new THREE.InstancedMesh(rootGeo, rootMat, MAX_ROOTS);
+    rootInstanced.frustumCulled = false;
+    rootInstanced.count = 0;
+    chamberGroup.add(rootInstanced);
+
     // Ray-tracing flux lines (Helios RadiationModel visual)
     const rayLineMat = new THREE.LineBasicMaterial({
       color: 0x38bdf8,
@@ -729,9 +779,11 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       mode: OverlayMode,
       raysVisible: boolean,
       enclosureVisible: boolean,
-      darkTheme: boolean
+      darkTheme: boolean,
+      clearBox: boolean,
+      showSoil: boolean
     ) {
-      const { params, leaves, ranges } = res;
+      const { params, leaves, roots, ranges } = res;
       const sp = CROP_SPECIES[params.species];
       const sub = SUBSTRATES[params.substrate];
 
@@ -779,6 +831,26 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       bayLight.intensity = hourFactor > 0 ? 0.5 + hourFactor * (params.ppfd / 500) * 1.8 : 0.15;
 
       enclosureGroup.visible = enclosureVisible;
+
+      // Extended Root Box walls (opaque chassis vs clear glass) & Soil volume visibility
+      if (clearBox) {
+        rootBoxWallMat.color.setHex(0xbae6fd);
+        rootBoxWallMat.transparent = true;
+        rootBoxWallMat.opacity = 0.16;
+        rootBoxWallMat.depthWrite = false;
+        rootBoxWallMat.roughness = 0.12;
+        rootBoxWallMat.metalness = 0.08;
+      } else {
+        rootBoxWallMat.color.setHex(0x1e293b);
+        rootBoxWallMat.transparent = false;
+        rootBoxWallMat.opacity = 1.0;
+        rootBoxWallMat.depthWrite = true;
+        rootBoxWallMat.roughness = 0.55;
+        rootBoxWallMat.metalness = 0.4;
+      }
+      rootBoxWallMat.needsUpdate = true;
+      substrateMesh.visible = showSoil;
+      soilVolumeMesh.visible = showSoil;
 
       if (params.species !== lastSpeciesId) {
         const nextGeo = createSpeciesLeafGeometry(params.species);
@@ -856,6 +928,32 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       });
       stemInstanced.count = stemIdx;
       stemInstanced.instanceMatrix.needsUpdate = true;
+
+      // Update OpenSimRoot 3D Root Segments
+      const rootCount = Math.min(MAX_ROOTS, roots.length);
+      rootInstanced.count = rootCount;
+      for (let i = 0; i < rootCount; i++) {
+        const seg = roots[i];
+        _rootStart.set(seg.x0, seg.y0, seg.z0);
+        _rootEnd.set(seg.x1, seg.y1, seg.z1);
+        _rootDir.subVectors(_rootEnd, _rootStart);
+        const len = Math.max(0.002, _rootDir.length());
+        _rootDir.divideScalar(len);
+        _dummy.position.addVectors(_rootStart, _rootEnd).multiplyScalar(0.5);
+        _dummy.quaternion.setFromUnitVectors(_upVec, _rootDir);
+        const rVis = seg.radiusM * 1.65;
+        _dummy.scale.set(rVis, len, rVis);
+        _dummy.updateMatrix();
+        rootInstanced.setMatrixAt(i, _dummy.matrix);
+
+        if (seg.order === 0) _color.copy(_rootColor0);
+        else if (seg.order === 1) _color.copy(_rootColor1);
+        else _color.copy(_rootColor2);
+        rootInstanced.setColorAt(i, _color);
+      }
+      rootInstanced.instanceMatrix.needsUpdate = true;
+      if (rootInstanced.instanceColor) rootInstanced.instanceColor.needsUpdate = true;
+      _dummy.quaternion.identity();
 
       // Update Helios RadiationModel Monte Carlo light rays (sampled 42 rays)
       rayLines.visible = raysVisible && hourFactor > 0;
@@ -950,7 +1048,7 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
     ro.observe(container);
 
     // Initial sync & shader warm-up
-    syncScene(resultRef.current, overlayRef.current, true, true, isDark);
+    syncScene(resultRef.current, overlayRef.current, true, true, isDark, false, true);
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
@@ -972,6 +1070,9 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
       leafMat.dispose();
       stemGeo.dispose();
       stemMat.dispose();
+      rootGeo.dispose();
+      rootMat.dispose();
+      rootBoxWallMat.dispose();
       rayLinesGeo.dispose();
       rayLineMat.dispose();
       renderer.dispose();
@@ -981,14 +1082,22 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
 
   // Re-sync 3D canopy & heatmap whenever simulation results, overlay mode, or toggles change
   useEffect(() => {
-    sceneApiRef.current?.syncScene(result, overlayMode, showRays, showEnclosure, isDark);
+    sceneApiRef.current?.syncScene(
+      result,
+      overlayMode,
+      showRays,
+      showEnclosure,
+      isDark,
+      clearRootBox,
+      showSoilVolume
+    );
     if (selectedLeaf) {
       const updated = result.leaves[selectedLeaf.id] ?? null;
       setSelectedLeaf(updated);
       sceneApiRef.current?.highlightLeaf(updated);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, overlayMode, showRays, showEnclosure, isDark]);
+  }, [result, overlayMode, showRays, showEnclosure, isDark, clearRootBox, showSoilVolume]);
 
   const handleCameraPreset = (preset: CameraPresetId) => {
     setActiveCamera(preset);
@@ -1024,7 +1133,8 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
           <span>{CROP_SPECIES[result.params.species].name}</span>
           <span className="text-slate-400 dark:text-slate-500">·</span>
           <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
-            {result.summary.leafCount} primitives
+            {result.summary.leafCount} leaves · {result.rootSummary.segmentCount} roots (depth{' '}
+            {result.rootSummary.maxRootDepthCm} cm)
           </span>
           <span className="text-slate-400 dark:text-slate-500">·</span>
           <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-400">
@@ -1233,6 +1343,33 @@ export const HeliosViewport3D: React.FC<HeliosViewport3DProps> = ({
               >
                 {showEnclosure ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                 <span>Bay Wall</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setClearRootBox((v) => !v)}
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+                  clearRootBox
+                    ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                }`}
+                title="Toggle root growth box walls between opaque and clear glass"
+              >
+                {clearRootBox ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                <span>Clear Box</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSoilVolume((v) => !v)}
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+                  !showSoilVolume
+                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                }`}
+                title="Toggle soil/regolith volume off to reveal 3D roots"
+              >
+                <span>{showSoilVolume ? 'Hide Soil' : 'Soil Off'}</span>
               </button>
 
               <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 pl-1">

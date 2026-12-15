@@ -13,6 +13,7 @@ import { HeliosViewport3D } from './components/HeliosViewport3D';
 import { BiophysicsPlotsView } from './components/BiophysicsPlotsView';
 import { HabitatBLSSView } from './components/HabitatBLSSView';
 import { ExportDeployView } from './components/ExportDeployView';
+import { LunarLeafCFDView } from './components/LunarLeafCFDView';
 
 const STORAGE_PARAMS_KEY = 'helios_lunar_params_v1';
 const STORAGE_RUNS_KEY = 'helios_lunar_saved_runs_v1';
@@ -136,6 +137,7 @@ export default function App() {
   const navItems: Array<{ id: WorkspaceTab; label: string }> = [
     { id: 'viewport', label: '3D Canopy' },
     { id: 'plots', label: 'Biophysics Plots' },
+    { id: 'cfd', label: 'LunarLeaf CFD' },
     { id: 'habitat', label: 'Habitat BLSS' },
     { id: 'export', label: 'Export & Deploy' },
   ];
@@ -394,6 +396,12 @@ export default function App() {
                   showNotice(`Restored run: ${run.label}`);
                 }}
               />
+            </div>
+          )}
+
+          {activeTab === 'cfd' && (
+            <div className="flex-1 min-h-0">
+              <LunarLeafCFDView result={result} />
             </div>
           )}
 

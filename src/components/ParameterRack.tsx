@@ -466,6 +466,16 @@ export const ParameterRack: React.FC<ParameterRackProps> = ({
                 unit="%"
                 onChange={(v) => patch('waterAvailability', v / 100)}
               />
+
+              <label className="flex items-center justify-between pt-1 text-xs text-slate-600 dark:text-slate-300">
+                <span>Couple OpenSimRoot Water Uptake</span>
+                <input
+                  type="checkbox"
+                  checked={params.coupleRootUptake !== false}
+                  onChange={(e) => patch('coupleRootUptake', e.target.checked)}
+                  className="h-4 w-4 accent-cyan-600"
+                />
+              </label>
             </div>
           )}
         </div>

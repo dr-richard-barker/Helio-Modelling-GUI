@@ -29,6 +29,10 @@ export const CROP_SPECIES: Record<CropSpeciesId, CropSpeciesSpec> = {
     kcalPerGramDry: 3.4,
     baseAlbedoHex: '#4f8c38',
     stressedAlbedoHex: '#a38d3a',
+    isFibrousRoot: true,
+    maxRootDepthCm: 28,
+    rootElongationCmDay: 2.4,
+    lateralBranchDensity: 1.15,
   },
   red_lettuce: {
     id: 'red_lettuce',
@@ -50,6 +54,10 @@ export const CROP_SPECIES: Record<CropSpeciesId, CropSpeciesSpec> = {
     kcalPerGramDry: 2.45,
     baseAlbedoHex: '#5b7a3c',
     stressedAlbedoHex: '#8d534a',
+    isFibrousRoot: false,
+    maxRootDepthCm: 20,
+    rootElongationCmDay: 1.5,
+    lateralBranchDensity: 1.0,
   },
   dwarf_tomato: {
     id: 'dwarf_tomato',
@@ -71,6 +79,10 @@ export const CROP_SPECIES: Record<CropSpeciesId, CropSpeciesSpec> = {
     kcalPerGramDry: 3.1,
     baseAlbedoHex: '#3f7f3a',
     stressedAlbedoHex: '#8c8338',
+    isFibrousRoot: false,
+    maxRootDepthCm: 26,
+    rootElongationCmDay: 2.0,
+    lateralBranchDensity: 1.25,
   },
   arabidopsis: {
     id: 'arabidopsis',
@@ -92,6 +104,10 @@ export const CROP_SPECIES: Record<CropSpeciesId, CropSpeciesSpec> = {
     kcalPerGramDry: 2.6,
     baseAlbedoHex: '#4b8641',
     stressedAlbedoHex: '#88685c',
+    isFibrousRoot: false,
+    maxRootDepthCm: 14,
+    rootElongationCmDay: 1.0,
+    lateralBranchDensity: 0.9,
   },
   soybean: {
     id: 'soybean',
@@ -113,6 +129,10 @@ export const CROP_SPECIES: Record<CropSpeciesId, CropSpeciesSpec> = {
     kcalPerGramDry: 4.46,
     baseAlbedoHex: '#438436',
     stressedAlbedoHex: '#948636',
+    isFibrousRoot: false,
+    maxRootDepthCm: 29,
+    rootElongationCmDay: 2.2,
+    lateralBranchDensity: 1.2,
   },
 };
 
@@ -126,6 +146,8 @@ export const SUBSTRATES: Record<SubstrateId, SubstrateSpec> = {
     surfaceAlbedo: 0.36,
     bedColorHex: '#2c394a',
     sourceNote: 'NASA BVAD baseline closed-loop hydroponic root module',
+    mechanicalImpedance: 0.02,
+    hydraulicConductivity: 1.0,
   },
   mare_regolith_lhs1: {
     id: 'mare_regolith_lhs1',
@@ -136,6 +158,8 @@ export const SUBSTRATES: Record<SubstrateId, SubstrateSpec> = {
     surfaceAlbedo: 0.11,
     bedColorHex: '#3f4247',
     sourceNote: 'AstroRegolith growth-anchored basaltic simulant with nutrient solution',
+    mechanicalImpedance: 0.58,
+    hydraulicConductivity: 0.62,
   },
   highlands_regolith_biochar: {
     id: 'highlands_regolith_biochar',
@@ -146,6 +170,8 @@ export const SUBSTRATES: Record<SubstrateId, SubstrateSpec> = {
     surfaceAlbedo: 0.16,
     bedColorHex: '#595c63',
     sourceNote: 'Anorthositic highlands simulant amended with 10% organic biochar',
+    mechanicalImpedance: 0.42,
+    hydraulicConductivity: 0.78,
   },
   sintered_regolith: {
     id: 'sintered_regolith',
@@ -156,6 +182,8 @@ export const SUBSTRATES: Record<SubstrateId, SubstrateSpec> = {
     surfaceAlbedo: 0.21,
     bedColorHex: '#524b45',
     sourceNote: 'CoSE sintered lunar regolith bio-infrastructure wicking matrix',
+    mechanicalImpedance: 0.28,
+    hydraulicConductivity: 0.88,
   },
 };
 
@@ -181,6 +209,7 @@ export const DEFAULT_PARAMS: SimulationParams = {
   co2Ppm: 1200,
   substrate: 'hydroponic_nft',
   waterAvailability: 0.96,
+  coupleRootUptake: true,
   growAreaM2: 48,
   crewSize: 4,
   ledEfficacyUmolJ: 2.9,

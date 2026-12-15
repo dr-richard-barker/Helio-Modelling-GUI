@@ -1,4 +1,5 @@
 import { CROP_SPECIES, SUBSTRATES } from './presets';
+import { generateRootSystem } from './rootModel';
 import type {
   CanopySummary,
   DiurnalPoint,
@@ -440,8 +441,11 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
   const sp = CROP_SPECIES[params.species];
   const sub = SUBSTRATES[params.substrate];
 
-  // 1. CanopyGenerator plug-in
+  // 1. CanopyGenerator & OpenSimRoot plug-ins
   const leaves = generateCanopyGeometry(params);
+  const rootResult = generateRootSystem(params, leaves.length);
+  const effectiveWaterAvailability =
+    params.coupleRootUptake !== false ? rootResult.summary.effectiveWaterFactor : params.waterAvailability;
   const lampHeightM = params.lampHeightCm / 100;
   const maxCanopyY = Math.max(0.12, ...leaves.map((l) => l.y));
 
@@ -545,7 +549,7 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
       cabinPressureKpa: params.cabinPressureKpa,
       speciesId: params.species,
       substrateId: params.substrate,
-      waterAvailability: params.waterAvailability,
+      waterAvailability: effectiveWaterAvailability,
       redBlueRatio: params.redBlueRatio,
       farRedFraction: params.farRedFraction,
     });
@@ -628,7 +632,7 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
       cabinPressureKpa: params.cabinPressureKpa,
       speciesId: params.species,
       substrateId: params.substrate,
-      waterAvailability: params.waterAvailability,
+      waterAvailability: effectiveWaterAvailability,
       redBlueRatio: params.redBlueRatio,
       farRedFraction: params.farRedFraction,
     });
@@ -643,7 +647,7 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
       cabinPressureKpa: params.cabinPressureKpa,
       speciesId: params.species,
       substrateId: params.substrate,
-      waterAvailability: params.waterAvailability,
+      waterAvailability: effectiveWaterAvailability,
       redBlueRatio: params.redBlueRatio,
       farRedFraction: params.farRedFraction,
     });
@@ -724,7 +728,7 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
         cabinPressureKpa: params.cabinPressureKpa,
         speciesId: params.species,
         substrateId: params.substrate,
-        waterAvailability: params.waterAvailability,
+        waterAvailability: effectiveWaterAvailability,
         redBlueRatio: params.redBlueRatio,
         farRedFraction: params.farRedFraction,
       });
@@ -835,6 +839,8 @@ export function runHeliosSimulation(params: SimulationParams): SimulationResult 
     timestamp: new Date().toISOString(),
     params,
     leaves,
+    roots: rootResult.roots,
+    rootSummary: rootResult.summary,
     summary,
     diurnal,
     verticalProfile,
